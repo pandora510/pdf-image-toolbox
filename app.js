@@ -66,6 +66,20 @@
   const copyTextBtn = document.getElementById('copy-text-btn');
   const addMoreBtn = document.getElementById('add-more-btn');
   const clearAllBtn = document.getElementById('clear-all-btn');
+  const outputModeSelect = document.getElementById('output-mode-select');
+  const outputModeSetting = document.getElementById('output-mode-setting');
+  const pagesPreviewContainer = document.getElementById('pages-preview-container');
+  const pagesGrid = document.getElementById('pages-grid');
+  const selectAllBtn = document.getElementById('select-all-btn');
+  const downloadSelectedBtn = document.getElementById('download-selected-btn');
+  const imageModal = document.getElementById('image-modal');
+  const modalImage = document.getElementById('modal-image');
+  const modalCloseBtn = document.getElementById('modal-close-btn');
+  const modalPrevBtn = document.getElementById('modal-prev-btn');
+  const modalNextBtn = document.getElementById('modal-next-btn');
+  const modalPageInfo = document.getElementById('modal-page-info');
+  const modalSizeInfo = document.getElementById('modal-size-info');
+  const modalBackdrop = document.querySelector('.image-modal-backdrop');
 
   // State
   let currentMode = 'pdf-to-image';
@@ -77,6 +91,9 @@
   let resultText = '';
   let resultTableData = [];
   let draggedItem = null;
+  let pageImages = []; // Array of { dataUrl, blob, width, height, pageNum }
+  let selectedPageIndices = new Set();
+  let currentModalPageIndex = 0;
 
   // Configure PDF.js worker
   if (typeof pdfjsLib !== 'undefined') {
@@ -118,6 +135,9 @@
       qualityValue.textContent = Math.round(qualityInput.value * 100) + '%';
     });
 
+    // Output mode change
+    outputModeSelect.addEventListener('change', updatePdfToImageUI);
+
     // Download button
     downloadBtn.addEventListener('click', downloadResult);
 
@@ -130,6 +150,17 @@
 
     // Copy text button
     copyTextBtn.addEventListener('click', copyTextToClipboard);
+
+    // Pages mode buttons
+    selectAllBtn.addEventListener('click', toggleSelectAll);
+    downloadSelectedBtn.addEventListener('click', downloadSelectedPages);
+
+    // Image modal
+    modalCloseBtn.addEventListener('click', closeImageModal);
+    modalBackdrop.addEventListener('click', closeImageModal);
+    modalPrevBtn.addEventListener('click', showPrevModalPage);
+    modalNextBtn.addEventListener('click', showNextModalPage);
+    document.addEventListener('keydown', handleModalKeydown);
   }
 
   function switchMode(mode) {
@@ -146,6 +177,7 @@
 
   function updateModeUI() {
     // Hide all settings
+    outputModeSetting.style.display = 'none';
     scaleSetting.style.display = 'none';
     formatSetting.style.display = 'none';
     qualitySetting.style.display = 'none';
@@ -166,12 +198,12 @@
       dropText.textContent = '拖拽 PDF 文件到此处';
       fileInput.accept = '.pdf';
       fileInput.multiple = false;
+      outputModeSetting.style.display = '';
       scaleSetting.style.display = '';
       formatSetting.style.display = '';
       qualitySetting.style.display = '';
       gapSetting.style.display = '';
-      convertBtnText.textContent = '开始转换';
-      downloadBtnText.textContent = '下载长图';
+      updatePdfToImageUI();
     } else if (currentMode === 'image-stitch') {
       dropText.textContent = '拖拽图片到此处';
       fileInput.accept = 'image/*';
@@ -280,9 +312,23 @@
 
   // ---------- PDF to Long Image ----------
 
+  function updatePdfToImageUI() {
+    const outputMode = outputModeSelect.value;
+    if (outputMode === 'pages') {
+      convertBtnText.textContent = '逐页导出';
+      downloadBtnText.textContent = '下载全部';
+      gapSetting.style.display = 'none';
+    } else {
+      convertBtnText.textContent = '开始转换';
+      downloadBtnText.textContent = '下载长图';
+      gapSetting.style.display = '';
+    }
+  }
+
   async function convertPdfToLongImage() {
     if (!pdfDoc) return;
 
+    const outputMode = outputModeSelect.value;
     const scale = parseFloat(scaleSelect.value);
     const format = formatSelect.value;
     const quality = parseFloat(qualityInput.value);
@@ -316,19 +362,49 @@
         await new Promise(resolve => setTimeout(resolve, 10));
       }
 
-      updateProgress(0.85, '正在拼接长图...');
-      const finalCanvas = stitchCanvases(pageCanvases, maxWidth, gap);
+      if (outputMode === 'pages') {
+        // Page-by-page mode
+        updateProgress(0.85, '正在生成页面图片...');
+        pageImages = [];
+        selectedPageIndices = new Set();
 
-      updateProgress(0.97, '正在生成图片...');
-      resultBlob = await canvasToBlob(finalCanvas, format, quality);
+        for (let i = 0; i < pageCanvases.length; i++) {
+          const canvas = pageCanvases[i];
+          const blob = await canvasToBlob(canvas, format, quality);
+          const dataUrl = canvas.toDataURL(format, quality);
+          pageImages.push({
+            dataUrl: dataUrl,
+            blob: blob,
+            width: canvas.width,
+            height: canvas.height,
+            pageNum: i + 1
+          });
+          selectedPageIndices.add(i); // Default select all
+          updateProgress(0.85 + (i / pageCanvases.length) * 0.12, `正在生成第 ${i + 1}/${pageCanvases.length} 张图片...`);
+        }
 
-      const baseName = currentFile.name.replace(/\.pdf$/i, '');
-      const ext = getExtensionFromMime(format);
-      resultFileName = `${baseName}_长图.${ext}`;
+        const baseName = currentFile.name.replace(/\.pdf$/i, '');
+        resultFileName = baseName;
 
-      updateProgress(1, '转换完成！');
-      await new Promise(resolve => setTimeout(resolve, 300));
-      showImageResult(finalCanvas.width, finalCanvas.height, totalPages, '页');
+        updateProgress(1, '转换完成！');
+        await new Promise(resolve => setTimeout(resolve, 300));
+        showPagesResult(totalPages);
+      } else {
+        // Long image mode (original)
+        updateProgress(0.85, '正在拼接长图...');
+        const finalCanvas = stitchCanvases(pageCanvases, maxWidth, gap);
+
+        updateProgress(0.97, '正在生成图片...');
+        resultBlob = await canvasToBlob(finalCanvas, format, quality);
+
+        const baseName = currentFile.name.replace(/\.pdf$/i, '');
+        const ext = getExtensionFromMime(format);
+        resultFileName = `${baseName}_长图.${ext}`;
+
+        updateProgress(1, '转换完成！');
+        await new Promise(resolve => setTimeout(resolve, 300));
+        showImageResult(finalCanvas.width, finalCanvas.height, totalPages, '页');
+      }
 
     } catch (error) {
       console.error('Error converting PDF:', error);
@@ -1481,6 +1557,248 @@ h2 { color: #333; margin-top: 30px; }
     }
   }
 
+  // ---------- Pages Mode (Page-by-Page Export) ----------
+
+  function showPagesResult(totalPages) {
+    progressSection.style.display = 'none';
+    resultSection.style.display = 'block';
+
+    imagePreviewContainer.style.display = 'none';
+    pdfPreviewContainer.style.display = 'none';
+    textPreviewContainer.style.display = 'none';
+    tablePreviewContainer.style.display = 'none';
+    pagesPreviewContainer.style.display = '';
+
+    let totalSize = 0;
+    pageImages.forEach(p => totalSize += p.blob.size);
+
+    resultSize.innerHTML = `总页数: <strong>${totalPages}</strong>`;
+    resultPages.innerHTML = `已选 <strong>${selectedPageIndices.size}</strong> 张`;
+    resultFilesize.innerHTML = `总大小: <strong>${formatFileSize(totalSize)}</strong>`;
+
+    renderPagesGrid();
+    updateSelectAllBtn();
+  }
+
+  function renderPagesGrid() {
+    pagesGrid.innerHTML = '';
+
+    pageImages.forEach((page, index) => {
+      const div = document.createElement('div');
+      div.className = 'page-item' + (selectedPageIndices.has(index) ? ' selected' : '');
+      div.dataset.index = index;
+
+      const checkbox = document.createElement('label');
+      checkbox.className = 'page-checkbox';
+      checkbox.innerHTML = `
+        <input type="checkbox" ${selectedPageIndices.has(index) ? 'checked' : ''}>
+        <span class="checkmark"></span>
+      `;
+      const checkboxInput = checkbox.querySelector('input[type="checkbox"]');
+      checkboxInput.addEventListener('change', (e) => {
+        e.stopPropagation();
+        if (checkboxInput.checked) {
+          selectedPageIndices.add(index);
+        } else {
+          selectedPageIndices.delete(index);
+        }
+        updatePagesSelectionUI();
+      });
+      checkbox.addEventListener('click', (e) => {
+        e.stopPropagation();
+      });
+
+      const img = document.createElement('img');
+      img.src = page.dataUrl;
+      img.alt = `第 ${page.pageNum} 页`;
+      img.className = 'page-item-img';
+      img.addEventListener('click', () => openImageModal(index));
+
+      const pageLabel = document.createElement('span');
+      pageLabel.className = 'page-item-label';
+      pageLabel.textContent = `第 ${page.pageNum} 页`;
+
+      const sizeLabel = document.createElement('span');
+      sizeLabel.className = 'page-item-size';
+      sizeLabel.textContent = formatFileSize(page.blob.size);
+
+      div.appendChild(checkbox);
+      div.appendChild(img);
+      div.appendChild(pageLabel);
+      div.appendChild(sizeLabel);
+
+      pagesGrid.appendChild(div);
+    });
+  }
+
+  function togglePageSelection(index) {
+    if (selectedPageIndices.has(index)) {
+      selectedPageIndices.delete(index);
+    } else {
+      selectedPageIndices.add(index);
+    }
+    updatePagesSelectionUI();
+  }
+
+  function updatePagesSelectionUI() {
+    // Update page items
+    const items = pagesGrid.querySelectorAll('.page-item');
+    items.forEach((item, idx) => {
+      const index = parseInt(item.dataset.index);
+      item.classList.toggle('selected', selectedPageIndices.has(index));
+      const checkbox = item.querySelector('input[type="checkbox"]');
+      if (checkbox) checkbox.checked = selectedPageIndices.has(index);
+    });
+
+    // Update result info
+    let totalSize = 0;
+    selectedPageIndices.forEach(i => {
+      if (pageImages[i]) totalSize += pageImages[i].blob.size;
+    });
+    resultPages.innerHTML = `已选 <strong>${selectedPageIndices.size}</strong> 张`;
+    resultFilesize.innerHTML = `总大小: <strong>${formatFileSize(totalSize)}</strong>`;
+
+    updateSelectAllBtn();
+  }
+
+  function toggleSelectAll() {
+    if (selectedPageIndices.size === pageImages.length) {
+      selectedPageIndices.clear();
+    } else {
+      pageImages.forEach((_, i) => selectedPageIndices.add(i));
+    }
+    updatePagesSelectionUI();
+  }
+
+  function updateSelectAllBtn() {
+    const allSelected = selectedPageIndices.size === pageImages.length && pageImages.length > 0;
+    selectAllBtn.innerHTML = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polyline points="20 6 9 17 4 12"/>
+      </svg>
+      ${allSelected ? '取消全选' : '全选'}
+    `;
+    downloadSelectedBtn.disabled = selectedPageIndices.size === 0;
+    if (selectedPageIndices.size > 0) {
+      downloadSelectedBtn.innerHTML = `
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        下载选中 (${selectedPageIndices.size})
+      `;
+    } else {
+      downloadSelectedBtn.innerHTML = `
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        下载选中
+      `;
+    }
+  }
+
+  async function downloadSelectedPages() {
+    if (selectedPageIndices.size === 0) return;
+
+    const format = formatSelect.value;
+    const ext = getExtensionFromMime(format);
+    const baseName = currentFile ? currentFile.name.replace(/\.pdf$/i, '') : 'page';
+
+    const indices = Array.from(selectedPageIndices).sort((a, b) => a - b);
+
+    if (indices.length === 1) {
+      // Single image - direct download
+      const idx = indices[0];
+      const page = pageImages[idx];
+      const url = URL.createObjectURL(page.blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${baseName}_第${page.pageNum}页.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } else {
+      // Multiple images - download one by one with delay
+      downloadSelectedBtn.disabled = true;
+      const originalText = downloadSelectedBtn.innerHTML;
+      let downloaded = 0;
+
+      for (const idx of indices) {
+        const page = pageImages[idx];
+        const url = URL.createObjectURL(page.blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${baseName}_第${page.pageNum}页.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        downloaded++;
+        downloadSelectedBtn.innerHTML = `正在下载 ${downloaded}/${indices.length}...`;
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+
+      downloadSelectedBtn.innerHTML = originalText;
+      downloadSelectedBtn.disabled = false;
+    }
+  }
+
+  // ---------- Image Modal (Lightbox) ----------
+
+  function openImageModal(index) {
+    if (index < 0 || index >= pageImages.length) return;
+    currentModalPageIndex = index;
+    const page = pageImages[index];
+
+    modalImage.src = page.dataUrl;
+    modalPageInfo.textContent = `第 ${page.pageNum} 页 / 共 ${pageImages.length} 页`;
+    modalSizeInfo.textContent = `尺寸: ${Math.round(page.width)} x ${Math.round(page.height)} · ${formatFileSize(page.blob.size)}`;
+
+    imageModal.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+
+    updateModalNavButtons();
+  }
+
+  function closeImageModal() {
+    imageModal.style.display = 'none';
+    document.body.style.overflow = '';
+  }
+
+  function showPrevModalPage() {
+    if (currentModalPageIndex > 0) {
+      openImageModal(currentModalPageIndex - 1);
+    }
+  }
+
+  function showNextModalPage() {
+    if (currentModalPageIndex < pageImages.length - 1) {
+      openImageModal(currentModalPageIndex + 1);
+    }
+  }
+
+  function updateModalNavButtons() {
+    modalPrevBtn.style.visibility = currentModalPageIndex > 0 ? 'visible' : 'hidden';
+    modalNextBtn.style.visibility = currentModalPageIndex < pageImages.length - 1 ? 'visible' : 'hidden';
+  }
+
+  function handleModalKeydown(e) {
+    if (imageModal.style.display === 'none') return;
+
+    if (e.key === 'Escape') {
+      closeImageModal();
+    } else if (e.key === 'ArrowLeft') {
+      showPrevModalPage();
+    } else if (e.key === 'ArrowRight') {
+      showNextModalPage();
+    }
+  }
+
   // ---------- Common Utility Functions ----------
 
   function stitchCanvases(canvases, maxWidth, gap) {
@@ -1594,6 +1912,15 @@ h2 { color: #333; margin-top: 30px; }
   }
 
   function downloadResult() {
+    // If in pages mode, download all pages
+    if (currentMode === 'pdf-to-image' && outputModeSelect.value === 'pages' && pageImages.length > 0) {
+      // Select all then download
+      pageImages.forEach((_, i) => selectedPageIndices.add(i));
+      updatePagesSelectionUI();
+      downloadSelectedPages();
+      return;
+    }
+
     if (!resultBlob) return;
 
     const url = URL.createObjectURL(resultBlob);
@@ -1613,6 +1940,9 @@ h2 { color: #333; margin-top: 30px; }
     resultFileName = '';
     resultText = '';
     resultTableData = [];
+    pageImages = [];
+    selectedPageIndices = new Set();
+    currentModalPageIndex = 0;
     fileInput.value = '';
 
     if (imageFiles.length > 0) {
@@ -1634,6 +1964,12 @@ h2 { color: #333; margin-top: 30px; }
     }
     previewText.textContent = '';
     previewTable.innerHTML = '';
+    pagesGrid.innerHTML = '';
+
+    // Close modal if open
+    if (imageModal.style.display !== 'none') {
+      closeImageModal();
+    }
 
     uploadSection.style.display = 'block';
     fileInfoSection.style.display = 'none';
@@ -1642,6 +1978,7 @@ h2 { color: #333; margin-top: 30px; }
     actionSection.style.display = 'none';
     progressSection.style.display = 'none';
     resultSection.style.display = 'none';
+    pagesPreviewContainer.style.display = 'none';
 
     convertBtn.disabled = true;
     updateModeUI();
