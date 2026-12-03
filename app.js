@@ -79,6 +79,7 @@
   const modalNextBtn = document.getElementById('modal-next-btn');
   const modalPageInfo = document.getElementById('modal-page-info');
   const modalSizeInfo = document.getElementById('modal-size-info');
+  const modalDownloadBtn = document.getElementById('modal-download-btn');
   const modalBackdrop = document.querySelector('.image-modal-backdrop');
 
   // State
@@ -160,6 +161,7 @@
     modalBackdrop.addEventListener('click', closeImageModal);
     modalPrevBtn.addEventListener('click', showPrevModalPage);
     modalNextBtn.addEventListener('click', showNextModalPage);
+    modalDownloadBtn.addEventListener('click', downloadCurrentModalPage);
     document.addEventListener('keydown', handleModalKeydown);
   }
 
@@ -1826,7 +1828,41 @@ h2 { color: #333; margin-top: 30px; }
       showPrevModalPage();
     } else if (e.key === 'ArrowRight') {
       showNextModalPage();
+    } else if (e.key === 's' || e.key === 'S') {
+      downloadCurrentModalPage();
     }
+  }
+
+  function downloadCurrentModalPage() {
+    if (currentModalPageIndex < 0 || currentModalPageIndex >= pageImages.length) return;
+
+    const page = pageImages[currentModalPageIndex];
+    const format = formatSelect.value;
+    const ext = getExtensionFromMime(format);
+    const baseName = currentFile ? currentFile.name.replace(/\.pdf$/i, '') : 'page';
+
+    const url = URL.createObjectURL(page.blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${baseName}_第${page.pageNum}页.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    // Visual feedback
+    const originalText = modalDownloadBtn.innerHTML;
+    modalDownloadBtn.innerHTML = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polyline points="20 6 9 17 4 12"/>
+      </svg>
+      已下载
+    `;
+    modalDownloadBtn.classList.add('downloaded');
+    setTimeout(() => {
+      modalDownloadBtn.innerHTML = originalText;
+      modalDownloadBtn.classList.remove('downloaded');
+    }, 1500);
   }
 
   // ---------- Common Utility Functions ----------
