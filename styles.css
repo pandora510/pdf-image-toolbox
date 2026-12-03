@@ -1281,6 +1281,38 @@ body {
   opacity: 0.8;
 }
 
+.modal-download-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background: rgba(255, 255, 255, 0.95);
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: var(--shadow-sm);
+}
+
+.modal-download-btn:hover {
+  background: white;
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+
+.modal-download-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.modal-download-btn.downloaded {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+
 .modal-close-btn {
   position: absolute;
   top: -12px;
