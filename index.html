@@ -93,6 +93,13 @@
         <div class="settings-card">
           <h3 class="settings-title">转换设置</h3>
           <div class="settings-grid">
+            <div class="setting-item" id="output-mode-setting">
+              <label for="output-mode-select">输出模式</label>
+              <select id="output-mode-select" class="select-input">
+                <option value="long" selected>合并为长图</option>
+                <option value="pages">逐页导出图片</option>
+              </select>
+            </div>
             <div class="setting-item" id="scale-setting">
               <label for="scale-select">图片质量</label>
               <select id="scale-select" class="select-input">
@@ -327,6 +334,31 @@
               <table id="preview-table" class="preview-table"></table>
             </div>
           </div>
+          <div id="pages-preview-container" class="pages-preview-container" style="display: none;">
+            <div class="pages-preview-header">
+              <span class="pages-preview-label">页面图片列表</span>
+              <div class="pages-preview-actions">
+                <button id="select-all-btn" class="select-all-btn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="20 6 9 17 4 12"/>
+                  </svg>
+                  全选
+                </button>
+                <button id="download-selected-btn" class="download-selected-btn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
+                  下载选中
+                </button>
+              </div>
+            </div>
+            <p class="pages-preview-hint">点击图片可放大预览，勾选后可批量下载</p>
+            <div id="pages-grid" class="pages-grid">
+              <!-- 页面图片将通过JS动态添加 -->
+            </div>
+          </div>
         </div>
       </section>
     </main>
@@ -334,6 +366,34 @@
     <footer class="footer">
       <p>所有处理均在本地浏览器中完成，文件不会上传到任何服务器</p>
     </footer>
+  </div>
+
+  <!-- 图片预览模态框 -->
+  <div id="image-modal" class="image-modal" style="display: none;">
+    <div class="image-modal-backdrop"></div>
+    <div class="image-modal-content">
+      <button id="modal-close-btn" class="modal-close-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18"/>
+          <line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+      <button id="modal-prev-btn" class="modal-nav-btn modal-prev-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="15 18 9 12 15 6"/>
+        </svg>
+      </button>
+      <button id="modal-next-btn" class="modal-nav-btn modal-next-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="9 18 15 12 9 6"/>
+        </svg>
+      </button>
+      <img id="modal-image" class="modal-image" alt="图片预览">
+      <div class="modal-info">
+        <span id="modal-page-info" class="modal-page-info">第 1 页</span>
+        <span id="modal-size-info" class="modal-size-info">尺寸: 0 x 0</span>
+      </div>
+    </div>
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
