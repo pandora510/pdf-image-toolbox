@@ -1722,29 +1722,59 @@ h2 { color: #333; margin-top: 30px; }
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } else {
-      // Multiple images - download one by one with delay
+      // Multiple images - package into ZIP
       downloadSelectedBtn.disabled = true;
       const originalText = downloadSelectedBtn.innerHTML;
-      let downloaded = 0;
 
-      for (const idx of indices) {
-        const page = pageImages[idx];
-        const url = URL.createObjectURL(page.blob);
+      try {
+        if (typeof JSZip === 'undefined') {
+          throw new Error('ZIP 库未加载，请刷新页面后重试');
+        }
+
+        const zip = new JSZip();
+        const folder = zip.folder(`${baseName}_页面图片`);
+
+        for (let i = 0; i < indices.length; i++) {
+          const idx = indices[i];
+          const page = pageImages[idx];
+          const fileName = `${baseName}_第${page.pageNum}页.${ext}`;
+          folder.file(fileName, page.blob);
+
+          downloadSelectedBtn.innerHTML = `正在打包 ${i + 1}/${indices.length}...`;
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+
+        downloadSelectedBtn.innerHTML = '正在生成 ZIP...';
+        const zipBlob = await zip.generateAsync({
+          type: 'blob',
+          compression: 'STORE' // Images are already compressed
+        }, (metadata) => {
+          const percent = Math.round(metadata.percent);
+          downloadSelectedBtn.innerHTML = `正在生成 ZIP... ${percent}%`;
+        });
+
+        // Download the ZIP
+        const zipUrl = URL.createObjectURL(zipBlob);
         const a = document.createElement('a');
-        a.href = url;
-        a.download = `${baseName}_第${page.pageNum}页.${ext}`;
+        a.href = zipUrl;
+        a.download = `${baseName}_${indices.length}张图片.zip`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        URL.revokeObjectURL(zipUrl);
 
-        downloaded++;
-        downloadSelectedBtn.innerHTML = `正在下载 ${downloaded}/${indices.length}...`;
-        await new Promise(resolve => setTimeout(resolve, 300));
+        downloadSelectedBtn.innerHTML = '✅ 下载完成';
+        setTimeout(() => {
+          downloadSelectedBtn.innerHTML = originalText;
+          downloadSelectedBtn.disabled = false;
+        }, 1500);
+
+      } catch (error) {
+        console.error('Error creating ZIP:', error);
+        alert('打包下载失败：' + error.message);
+        downloadSelectedBtn.innerHTML = originalText;
+        downloadSelectedBtn.disabled = false;
       }
-
-      downloadSelectedBtn.innerHTML = originalText;
-      downloadSelectedBtn.disabled = false;
     }
   }
 
